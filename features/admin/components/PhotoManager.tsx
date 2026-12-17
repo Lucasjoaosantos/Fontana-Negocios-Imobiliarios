@@ -1,29 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { GripVertical, Star, Trash2, Upload } from "lucide-react";
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  rectSortingStrategy,
-  sortableKeyboardCoordinates,
-  useSortable,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { createClient } from "@/lib/supabase/client";
 import { definirCapa, excluirImagem, reordenarImagens } from "@/app/admin/imoveis/actions";
 import { aplicarMarcaDagua } from "@/features/admin/lib/watermark";
@@ -39,6 +19,19 @@ interface Imagem {
 const ordenar = (lista: Imagem[]) =>
   [...lista].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
 
+// Estado interno do arraste (não precisa causar re-render)
+interface Arraste {
+  id: string;
+  pointerId: number;
+  tipo: string; // "mouse" | "touch" | "pen"
+  inicioX: number;
+  inicioY: number;
+  ativo: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  idsAntes: string[];
+  remover: () => void; // tira os listeners da janela
+}
+
 export function PhotoManager({
   imovelId,
   imagens,
@@ -53,8 +46,14 @@ export function PhotoManager({
 
   // Lista local na ordem atual (muda na hora ao arrastar, depois salva no banco)
   const [fotos, setFotos] = useState<Imagem[]>(() => ordenar(imagens));
+  const fotosRef = useRef(fotos);
+  useEffect(() => {
+    fotosRef.current = fotos;
+  }, [fotos]);
+
   const [arrastandoId, setArrastandoId] = useState<string | null>(null);
   const [salvandoOrdem, setSalvandoOrdem] = useState(false);
+  const arrasteRef = useRef<Arraste | null>(null);
 
   // Quando a página recarrega (upload, exclusão, capa), sincroniza com o banco
   const [imagensAnteriores, setImagensAnteriores] = useState(imagens);
@@ -63,38 +62,131 @@ export function PhotoManager({
     setFotos(ordenar(imagens));
   }
 
-  const sensors = useSensors(
-    // Só começa a arrastar depois de mover 8px: assim os cliques nos botões continuam funcionando
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    // No celular: segurar 200ms para começar a arrastar (não atrapalha a rolagem)
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
+  // No celular, depois que o arraste começa, impede a página de rolar
+  useEffect(() => {
+    function bloquearRolagem(e: TouchEvent) {
+      if (arrasteRef.current?.ativo) e.preventDefault();
+    }
+    window.addEventListener("touchmove", bloquearRolagem, { passive: false });
+    return () => window.removeEventListener("touchmove", bloquearRolagem);
+  }, []);
 
-  function handleDragStart(event: DragStartEvent) {
-    setArrastandoId(String(event.active.id));
+  function ativarArraste() {
+    const a = arrasteRef.current;
+    if (!a || a.ativo) return;
+    a.ativo = true;
+    setArrastandoId(a.id);
+    if (a.tipo !== "mouse" && "vibrate" in navigator) navigator.vibrate?.(30);
   }
 
-  async function handleDragEnd(event: DragEndEvent) {
+  function limparArraste() {
+    const a = arrasteRef.current;
+    if (a?.timer) clearTimeout(a.timer);
+    a?.remover();
+    arrasteRef.current = null;
     setArrastandoId(null);
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
+  }
 
-    const antes = fotos;
-    const de = fotos.findIndex((f) => f.id === active.id);
-    const para = fotos.findIndex((f) => f.id === over.id);
-    const novaOrdem = arrayMove(fotos, de, para).map((f, i) => ({ ...f, ordem: i }));
-    setFotos(novaOrdem);
+  function onPointerDown(e: React.PointerEvent, id: string) {
+    if (e.button !== 0 || salvandoOrdem) return;
+    // Clique nos botões (capa / excluir) não inicia arraste
+    if ((e.target as HTMLElement).closest("button")) return;
+
+    const a: Arraste = {
+      id,
+      pointerId: e.pointerId,
+      tipo: e.pointerType,
+      inicioX: e.clientX,
+      inicioY: e.clientY,
+      ativo: false,
+      timer: null,
+      idsAntes: fotosRef.current.map((f) => f.id),
+      remover: () => {
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerCancel);
+      },
+    };
+    // Celular: segura a foto por um instante para começar a arrastar
+    if (e.pointerType !== "mouse") a.timer = setTimeout(ativarArraste, 250);
+    arrasteRef.current = a;
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    const a = arrasteRef.current;
+    if (!a || e.pointerId !== a.pointerId) return;
+
+    if (!a.ativo) {
+      const distancia = Math.hypot(e.clientX - a.inicioX, e.clientY - a.inicioY);
+      if (distancia < 8) return;
+      if (a.tipo === "mouse") {
+        ativarArraste(); // mouse: começa a arrastar depois de mover 8px
+      } else {
+        limparArraste(); // celular: mexeu antes do tempo = está rolando a página
+        return;
+      }
+    }
+
+    e.preventDefault();
+    // Descobre sobre qual foto o mouse/dedo está e troca de lugar na hora
+    const alvo = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>("[data-foto-id]");
+    const alvoId = alvo?.dataset.fotoId;
+    if (!alvoId || alvoId === a.id) return;
+
+    setFotos((atual) => {
+      const de = atual.findIndex((f) => f.id === a.id);
+      const para = atual.findIndex((f) => f.id === alvoId);
+      if (de < 0 || para < 0) return atual;
+      const nova = [...atual];
+      const [movida] = nova.splice(de, 1);
+      nova.splice(para, 0, movida);
+      return nova;
+    });
+  }
+
+  async function onPointerUp(e: PointerEvent) {
+    const a = arrasteRef.current;
+    if (!a || e.pointerId !== a.pointerId) return;
+    const estavaAtivo = a.ativo;
+    const idsAntes = a.idsAntes;
+    limparArraste();
+    if (!estavaAtivo) return;
+
+    const idsDepois = fotosRef.current.map((f) => f.id);
+    if (idsDepois.join() === idsAntes.join()) return; // nada mudou
 
     setErro(null);
     setSalvandoOrdem(true);
     try {
-      await reordenarImagens(imovelId, novaOrdem.map((f) => f.id));
+      await reordenarImagens(imovelId, idsDepois);
+      setFotos((atual) => atual.map((f, i) => ({ ...f, ordem: i })));
     } catch (err) {
-      setFotos(antes); // volta como estava se der erro
+      // volta como estava se der erro
+      setFotos((atual) =>
+        idsAntes.map((id) => atual.find((f) => f.id === id)).filter(Boolean) as Imagem[]
+      );
       setErro(err instanceof Error ? err.message : "Erro ao salvar a ordem das fotos.");
     } finally {
       setSalvandoOrdem(false);
+    }
+  }
+
+  function onPointerCancel() {
+    const a = arrasteRef.current;
+    if (!a) return;
+    const idsAntes = a.idsAntes;
+    const estavaAtivo = a.ativo;
+    limparArraste();
+    if (estavaAtivo) {
+      setFotos((atual) =>
+        idsAntes.map((id) => atual.find((f) => f.id === id)).filter(Boolean) as Imagem[]
+      );
     }
   }
 
@@ -142,9 +234,6 @@ export function PhotoManager({
     }
   }
 
-  const fotoArrastada = fotos.find((f) => f.id === arrastandoId) ?? null;
-  const numeroArrastada = fotos.findIndex((f) => f.id === arrastandoId) + 1;
-
   return (
     <div>
       <div
@@ -181,116 +270,78 @@ export function PhotoManager({
               : "Arraste as fotos para mudar a sequência em que aparecem no site."}
           </p>
 
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragCancel={() => setArrastandoId(null)}
-          >
-            <SortableContext items={fotos.map((f) => f.id)} strategy={rectSortingStrategy}>
-              <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                {fotos.map((img, index) => (
-                  <FotoOrdenavel
-                    key={img.id}
-                    img={img}
-                    numero={index + 1}
-                    onCapa={() => definirCapa(imovelId, img.id).then(() => router.refresh())}
-                    onExcluir={() =>
-                      excluirImagem(imovelId, img.id, img.path).then(() => router.refresh())
-                    }
+          <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {fotos.map((img, index) => {
+              const arrastando = arrastandoId === img.id;
+              return (
+                <div
+                  key={img.id}
+                  data-foto-id={img.id}
+                  onPointerDown={(e) => onPointerDown(e, img.id)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onDragStart={(e) => e.preventDefault()}
+                  style={{ WebkitTouchCallout: "none" }}
+                  className={`group relative aspect-square select-none overflow-hidden rounded-sm border transition-transform duration-150 ${
+                    arrastando
+                      ? "z-20 scale-105 cursor-grabbing border-2 border-brass opacity-80 shadow-2xl"
+                      : "cursor-grab border-ink/10"
+                  }`}
+                >
+                  <Image
+                    src={img.url}
+                    alt=""
+                    fill
+                    draggable={false}
+                    className="pointer-events-none object-cover"
+                    sizes="200px"
                   />
-                ))}
-              </div>
-            </SortableContext>
 
-            {/* "Fantasma" da foto que acompanha o mouse/dedo */}
-            <DragOverlay>
-              {fotoArrastada ? (
-                <div className="relative aspect-square cursor-grabbing overflow-hidden rounded-sm border-2 border-brass shadow-2xl">
-                  <Image src={fotoArrastada.url} alt="" fill className="object-cover" sizes="200px" />
-                  <NumeroFoto numero={numeroArrastada} />
+                  {/* Número da sequência no canto superior */}
+                  <span className="absolute left-2 top-2 z-10 flex h-7 min-w-7 items-center justify-center rounded-full bg-ink/80 px-2 text-xs font-bold text-white shadow-md">
+                    {index + 1}
+                  </span>
+
+                  {img.capa && (
+                    <span className="absolute right-2 top-2 z-10 rounded-sm bg-brass px-2 py-0.5 text-[10px] font-medium text-white">
+                      Capa
+                    </span>
+                  )}
+
+                  <GripVertical
+                    size={18}
+                    className="absolute bottom-2 right-2 z-10 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100"
+                  />
+
+                  {!arrastandoId && (
+                    <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all group-hover:bg-ink/50 group-hover:opacity-100">
+                      {!img.capa && (
+                        <button
+                          type="button"
+                          title="Definir como capa"
+                          onClick={() => definirCapa(imovelId, img.id).then(() => router.refresh())}
+                          className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink hover:bg-brass hover:text-white"
+                        >
+                          <Star size={16} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Excluir foto"
+                        onClick={() =>
+                          excluirImagem(imovelId, img.id, img.path).then(() => router.refresh())
+                        }
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-danger hover:bg-danger hover:text-white"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ) : null}
-            </DragOverlay>
-          </DndContext>
+              );
+            })}
+          </div>
         </>
       )}
-    </div>
-  );
-}
-
-function NumeroFoto({ numero }: { numero: number }) {
-  return (
-    <span className="absolute left-2 top-2 z-10 flex h-7 min-w-7 items-center justify-center rounded-full bg-ink/80 px-2 text-xs font-bold text-white shadow-md">
-      {numero}
-    </span>
-  );
-}
-
-function FotoOrdenavel({
-  img,
-  numero,
-  onCapa,
-  onExcluir,
-}: {
-  img: Imagem;
-  numero: number;
-  onCapa: () => void;
-  onExcluir: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: img.id,
-  });
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      {...attributes}
-      {...listeners}
-      className={`group relative aspect-square cursor-grab touch-manipulation overflow-hidden rounded-sm border border-ink/10 active:cursor-grabbing ${
-        isDragging ? "opacity-30" : ""
-      }`}
-    >
-      <Image src={img.url} alt="" fill className="pointer-events-none object-cover" sizes="200px" />
-
-      {/* Número da sequência no canto superior */}
-      <NumeroFoto numero={numero} />
-
-      {img.capa && (
-        <span className="absolute right-2 top-2 z-10 rounded-sm bg-brass px-2 py-0.5 text-[10px] font-medium text-white">
-          Capa
-        </span>
-      )}
-
-      <GripVertical
-        size={18}
-        className="absolute bottom-2 right-2 z-10 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100"
-      />
-
-      <div className="absolute inset-0 flex items-center justify-center gap-2 bg-ink/0 opacity-0 transition-all group-hover:bg-ink/50 group-hover:opacity-100">
-        {!img.capa && (
-          <button
-            type="button"
-            title="Definir como capa"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onCapa}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink hover:bg-brass hover:text-white"
-          >
-            <Star size={16} />
-          </button>
-        )}
-        <button
-          type="button"
-          title="Excluir foto"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={onExcluir}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-danger hover:bg-danger hover:text-white"
-        >
-          <Trash2 size={16} />
-        </button>
-      </div>
     </div>
   );
 }
