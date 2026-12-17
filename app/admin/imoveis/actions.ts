@@ -239,3 +239,17 @@ export async function excluirImagem(imovelId: string, imagemId: string, path: st
   await supabase.from("imagens").delete().eq("id", imagemId);
   revalidatePath(`/admin/imoveis/${imovelId}/editar`);
 }
+
+// Salva a nova sequência das fotos (ids na ordem em que devem aparecer)
+export async function reordenarImagens(imovelId: string, idsEmOrdem: string[]) {
+  const supabase = await createClient();
+  const resultados = await Promise.all(
+    idsEmOrdem.map((id, index) =>
+      supabase.from("imagens").update({ ordem: index }).eq("id", id).eq("imovel_id", imovelId)
+    )
+  );
+  const falha = resultados.find((r) => r.error);
+  if (falha?.error) throw new Error(falha.error.message);
+  revalidatePath(`/admin/imoveis/${imovelId}/editar`);
+  revalidatePath("/imoveis/[slug]", "page"); // atualiza a galeria no site
+}
