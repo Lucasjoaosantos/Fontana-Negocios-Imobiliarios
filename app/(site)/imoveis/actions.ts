@@ -1,6 +1,6 @@
 "use server";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 export interface EstadoInteresse {
   ok?: boolean;
@@ -33,7 +33,8 @@ export async function enviarInteresse(
     return { erro: "Informe um telefone com DDD.", valores };
   }
 
-  const { error } = await createAdminClient().from("leads").insert({
+  const supabase = await createClient();
+  const { error } = await supabase.from("leads").insert({
     nome,
     telefone,
     email: email || null,
