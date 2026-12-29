@@ -133,6 +133,23 @@ export async function getImovelPorSlug(slug: string): Promise<ImovelCompleto | n
   return normalizar(data);
 }
 
+export async function getImoveisParaSitemap(): Promise<
+  { slug: string; updated_at: string }[]
+> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("imoveis")
+    .select("slug, updated_at")
+    .neq("status", "inativo")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Erro ao buscar imóveis para o sitemap:", error.message);
+    return [];
+  }
+  return data ?? [];
+}
+
 export async function getCidades() {
   const supabase = await createClient();
   const { data } = await supabase.from("cidades").select("*").order("nome");
