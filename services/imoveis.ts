@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { ImovelCompleto, Operacao } from "@/types/database";
 
@@ -121,7 +122,9 @@ export async function getImoveis(filtros: FiltrosImoveis = {}) {
   return { imoveis: (data ?? []).map(normalizar), total: count ?? 0 };
 }
 
-export async function getImovelPorSlug(slug: string): Promise<ImovelCompleto | null> {
+// cache() evita buscar o mesmo imóvel duas vezes na mesma visita
+// (uma para o título/descrição da página e outra para o conteúdo).
+export const getImovelPorSlug = cache(async (slug: string): Promise<ImovelCompleto | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("imoveis")
@@ -131,7 +134,7 @@ export async function getImovelPorSlug(slug: string): Promise<ImovelCompleto | n
 
   if (error || !data) return null;
   return normalizar(data);
-}
+});
 
 export async function getImoveisParaSitemap(): Promise<
   { slug: string; updated_at: string }[]
