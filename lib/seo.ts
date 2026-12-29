@@ -42,7 +42,12 @@ export function metadataDoImovel(imovel: ImovelCompleto): Metadata {
     plural(imovel.quartos, "quarto", "quartos"),
     plural(imovel.vagas, "vaga", "vagas"),
     construida ? `${construida} construídos` : null,
-    terreno ? (construida ? `terreno de ${terreno}` : terreno) : null,
+    // Em apartamento a área total é igual à construída: não é terreno.
+    !construida
+      ? terreno
+      : (imovel.area_total ?? 0) > (imovel.area_construida ?? 0)
+        ? `terreno de ${terreno}`
+        : null,
   ].filter(Boolean);
   const local = [bairro, cidade].filter(Boolean).join(", ");
   const resumo = [local, dados.join(", "), limpar(imovel.descricao)]
