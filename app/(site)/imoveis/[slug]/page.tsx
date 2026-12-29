@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, BedDouble, Bath, Car, Ruler, Home, MapPin } from "lucide-react";
-import { getImovelPorSlug } from "@/services/imoveis";
+import { getImovelPorSlug, getImoveisParecidos } from "@/services/imoveis";
 import { metadataDoImovel } from "@/lib/seo";
 import { PropertyGallery } from "@/components/property/PropertyGallery";
+import { PropertyCard } from "@/components/property/PropertyCard";
+import { InteresseForm } from "@/components/property/InteresseForm";
 import { Badge } from "@/components/ui/Badge";
 import { formatarPreco, rotuloOperacao, linkWhatsapp } from "@/lib/utils";
 import ShareImovelButton from "@/components/ShareImovelButton";
@@ -28,6 +30,8 @@ export default async function ImovelDetalhePage({
   const imovel = await getImovelPorSlug(slug);
 
   if (!imovel) notFound();
+
+  const parecidos = await getImoveisParecidos(imovel);
 
   const mensagemWhatsapp = `Olá! Estou interessado no imóvel "${imovel.titulo}" (código ${imovel.codigo}) e gostaria de mais informações.`;
 
@@ -156,6 +160,8 @@ export default async function ImovelDetalhePage({
               Fale direto com um corretor sobre este imóvel específico.
             </p>
 
+            <InteresseForm imovelId={imovel.id} />
+
             <div className="mt-4 flex justify-center border-t border-ink/10 pt-4">
               <ShareImovelButton
                 titulo={imovel.titulo}
@@ -166,6 +172,19 @@ export default async function ImovelDetalhePage({
           </div>
         </div>
       </div>
+
+      {parecidos.length > 0 && (
+        <section className="mt-16 border-t border-ink/10 pt-10">
+          <h2 className="font-display mb-6 text-2xl font-semibold text-ink">
+            Imóveis parecidos
+          </h2>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {parecidos.map((parecido) => (
+              <PropertyCard key={parecido.id} imovel={parecido} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

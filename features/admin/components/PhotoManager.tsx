@@ -327,9 +327,10 @@ export function PhotoManager({
                       <button
                         type="button"
                         title="Excluir foto"
-                        onClick={() =>
-                          excluirImagem(imovelId, img.id, img.path).then(() => router.refresh())
-                        }
+                        onClick={() => {
+                          if (!window.confirm("Excluir esta foto? Não dá para desfazer.")) return;
+                          excluirImagem(imovelId, img.id, img.path).then(() => router.refresh());
+                        }}
                         className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-danger hover:bg-danger hover:text-white"
                       >
                         <Trash2 size={16} />

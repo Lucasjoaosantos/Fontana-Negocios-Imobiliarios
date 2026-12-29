@@ -2,6 +2,7 @@
 
 import sharp from "sharp";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { SITE_URL } from "@/lib/site";
 import { revalidatePath } from "next/cache";
 
@@ -32,6 +33,13 @@ async function criarLogoBranca(larguraAlvo: number) {
 }
 
 export async function aplicarMarcaDaguaEmFotosAntigas() {
+  // Usa a chave mestra do banco: só pode rodar para quem está logado.
+  const sessao = await createClient();
+  const {
+    data: { user },
+  } = await sessao.auth.getUser();
+  if (!user) throw new Error("Faça login para usar esta função.");
+
   const supabase = createAdminClient();
 
   const { data: imagens, error } = await supabase

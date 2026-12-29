@@ -28,8 +28,8 @@ export function rotuloOperacao(operacao: string) {
 }
 
 // Número oficial de WhatsApp da imobiliária — troque aqui quando tiver o
-// número real. Formato: código do país + DDD + número, só dígitos.
-export const WHATSAPP_NUMERO = "55016982178109";
+// número real. Formato: código do país + DDD (sem o zero) + número, só dígitos.
+export const WHATSAPP_NUMERO = "5516982178109";
 export const TELEFONE_EXIBICAO = "(16) 9 8217-8109";
 
 // Troque pelo @ real do Instagram da Fontana.

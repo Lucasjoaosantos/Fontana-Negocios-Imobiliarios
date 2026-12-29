@@ -79,12 +79,46 @@ export interface FiltrosImoveis {
   tipoId?: string;
   cidadeId?: string;
   bairroId?: string;
+  condominioId?: string;
+  ordem?: string;
   precoMin?: number;
   precoMax?: number;
   quartos?: number;
   busca?: string;
   pagina?: number;
   porPagina?: number;
+}
+
+function semAcento(texto: string) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+// Busca por título, código, tipo, bairro, cidade ou condomínio, sem
+// diferenciar acentos. Todas as palavras digitadas precisam aparecer.
+async function buscarIds(termo: string): Promise<string[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("imoveis")
+    .select(
+      "id, titulo, codigo, slug, tipo:tipos_imovel(nome), cidade:cidades(nome), bairro:bairros(nome), condominio:condominios(nome)"
+    )
+    .neq("status", "inativo");
+
+  if (error) {
+    console.error("Erro na busca de imóveis:", error.message);
+    return [];
+  }
+
+  const palavras = semAcento(termo).split(/[\s,]+/).filter(Boolean);
+  return (data ?? [])
+    .filter((imovel) => {
+      const texto = semAcento(JSON.stringify({ ...imovel, id: undefined }));
+      return palavras.every((palavra) => texto.includes(palavra));
+    })
+    .map((imovel) => imovel.id as string);
 }
 
 export async function getImoveis(filtros: FiltrosImoveis = {}) {
@@ -98,16 +132,29 @@ export async function getImoveis(filtros: FiltrosImoveis = {}) {
     .select(SELECT_COMPLETO, { count: "exact" })
     .neq("status", "inativo");
 
-  if (filtros.operacao) query = query.eq("operacao", filtros.operacao);
+  // Quem busca pelo código quer aquele imóvel, seja venda ou lançamento.
+  const buscaPorCodigo = /^ft\d+$/i.test(filtros.busca?.trim() ?? "");
+  if (filtros.operacao && !buscaPorCodigo) {
+    query = query.eq("operacao", filtros.operacao);
+  }
   if (filtros.tipoId) query = query.eq("tipo_id", filtros.tipoId);
   if (filtros.cidadeId) query = query.eq("cidade_id", filtros.cidadeId);
   if (filtros.bairroId) query = query.eq("bairro_id", filtros.bairroId);
+  if (filtros.condominioId) query = query.eq("condominio_id", filtros.condominioId);
   if (filtros.precoMin) query = query.gte("preco", filtros.precoMin);
   if (filtros.precoMax) query = query.lte("preco", filtros.precoMax);
   if (filtros.quartos) query = query.gte("quartos", filtros.quartos);
-  if (filtros.busca) {
-    const termo = filtros.busca.replace(/[%,]/g, "");
-    query = query.or(`titulo.ilike.%${termo}%,codigo.ilike.%${termo}%`);
+  if (filtros.busca?.trim()) {
+    const ids = await buscarIds(filtros.busca);
+    if (ids.length === 0) return { imoveis: [] as ImovelCompleto[], total: 0 };
+    query = query.in("id", ids);
+  }
+
+  if (filtros.ordem === "menor-preco" || filtros.ordem === "maior-preco") {
+    query = query.order("preco", {
+      ascending: filtros.ordem === "menor-preco",
+      nullsFirst: false,
+    });
   }
 
   const { data, error, count } = await query
@@ -130,6 +177,7 @@ export const getImovelPorSlug = cache(async (slug: string): Promise<ImovelComple
     .from("imoveis")
     .select(SELECT_COMPLETO)
     .eq("slug", slug)
+    .neq("status", "inativo")
     .single();
 
   if (error || !data) return null;
@@ -151,6 +199,65 @@ export async function getImoveisParaSitemap(): Promise<
     return [];
   }
   return data ?? [];
+}
+
+// Imóveis parecidos: mesmo bairro e mesmo tipo valem mais, depois o preço.
+export async function getImoveisParecidos(
+  atual: ImovelCompleto,
+  limite = 3
+): Promise<ImovelCompleto[]> {
+  const supabase = await createClient();
+  const { data: candidatos } = await supabase
+    .from("imoveis")
+    .select("id, bairro_id, tipo_id, preco")
+    .eq("status", "disponivel")
+    .neq("id", atual.id);
+
+  const distancia = (imovel: {
+    bairro_id: string | null;
+    tipo_id: string;
+    preco: number | null;
+  }) =>
+    (imovel.bairro_id === atual.bairro_id ? 0 : 1) +
+    (imovel.tipo_id === atual.tipo_id ? 0 : 1) +
+    (atual.preco && imovel.preco
+      ? Math.min(Math.abs(imovel.preco - atual.preco) / atual.preco, 1)
+      : 1);
+
+  const ids = (candidatos ?? [])
+    .sort((a, b) => distancia(a) - distancia(b))
+    .slice(0, limite)
+    .map((imovel) => imovel.id as string);
+  if (ids.length === 0) return [];
+
+  const { data } = await supabase.from("imoveis").select(SELECT_COMPLETO).in("id", ids);
+  return (data ?? [])
+    .map(normalizar)
+    .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+}
+
+// Só os bairros e condomínios que têm imóvel no site.
+export async function getOpcoesDeLocal() {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("imoveis")
+    .select("bairro:bairros(id, nome), condominio:condominios(id, nome)")
+    .neq("status", "inativo");
+
+  type Opcao = { id: string; nome: string };
+  const linhas = (data ?? []) as unknown as {
+    bairro: Opcao | null;
+    condominio: Opcao | null;
+  }[];
+  const unicos = (opcoes: (Opcao | null)[]) =>
+    [...new Map(opcoes.flatMap((o) => (o ? [[o.id, o] as const] : []))).values()].sort(
+      (a, b) => a.nome.localeCompare(b.nome, "pt-BR")
+    );
+
+  return {
+    bairros: unicos(linhas.map((l) => l.bairro)),
+    condominios: unicos(linhas.map((l) => l.condominio)),
+  };
 }
 
 export async function getCidades() {

@@ -67,8 +67,9 @@ export function Hero() {
               src="/team/corretor-fontana.jpg"
               alt="Corretor Fontana Negócios Imobiliários"
               fill
-              className="object-cover object-top"
-              sizes="(max-width: 1024px) 100vw, 45vw"
+              className="object-cover object-top brightness-110 contrast-[1.03]"
+              sizes="(max-width: 1024px) 100vw, 50vw"
+              quality={95}
               priority
             />
             <div className="absolute inset-0 bg-gradient-to-t from-navy/60 via-navy/0 to-navy/0 lg:bg-gradient-to-l lg:from-navy/0 lg:via-navy/0 lg:to-navy/10" />

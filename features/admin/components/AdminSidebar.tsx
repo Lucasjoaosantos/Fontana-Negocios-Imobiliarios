@@ -10,6 +10,7 @@ import {
   Plus,
   ExternalLink,
   Menu,
+  MessageSquare,
   X,
 } from "lucide-react";
 import { BotaoSair } from "./BotaoSair";
@@ -18,6 +19,7 @@ const LINKS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/imoveis", label: "Imóveis", icon: Building2 },
   { href: "/admin/imoveis/novo", label: "Novo imóvel", icon: Plus },
+  { href: "/admin/leads", label: "Interessados", icon: MessageSquare },
 ];
 
 export function AdminSidebar({ nomeUsuario }: { nomeUsuario: string }) {

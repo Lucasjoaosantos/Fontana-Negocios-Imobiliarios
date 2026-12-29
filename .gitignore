@@ -1,0 +1,19 @@
+# dependências
+/node_modules
+
+# build
+/.next/
+/out/
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# senhas e chaves (nunca enviar)
+.env*
+!.env.example
+*.pem
+
+# outros
+.DS_Store
+.vercel
+npm-debug.log*

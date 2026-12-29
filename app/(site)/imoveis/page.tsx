@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { PropertyCard } from "@/components/property/PropertyCard";
-import { getImoveis, getCidades, getTiposImovel } from "@/services/imoveis";
+import { getImoveis, getCidades, getOpcoesDeLocal, getTiposImovel } from "@/services/imoveis";
 import { cn } from "@/lib/utils";
 
 const POR_PAGINA = 12;
@@ -10,6 +10,9 @@ interface SearchParams {
   operacao?: string;
   tipoId?: string;
   cidadeId?: string;
+  bairroId?: string;
+  condominioId?: string;
+  ordem?: string;
   precoMin?: string;
   precoMax?: string;
   quartos?: string;
@@ -25,11 +28,14 @@ export default async function ImoveisPage({
   const params = await searchParams;
   const pagina = Number(params.pagina) || 1;
 
-  const [{ imoveis, total }, cidades, tipos] = await Promise.all([
+  const [{ imoveis, total }, cidades, tipos, locais] = await Promise.all([
     getImoveis({
       operacao: params.operacao as any,
       tipoId: params.tipoId || undefined,
       cidadeId: params.cidadeId || undefined,
+      bairroId: params.bairroId || undefined,
+      condominioId: params.condominioId || undefined,
+      ordem: params.ordem || undefined,
       precoMin: params.precoMin ? Number(params.precoMin) : undefined,
       precoMax: params.precoMax ? Number(params.precoMax) : undefined,
       quartos: params.quartos ? Number(params.quartos) : undefined,
@@ -39,6 +45,7 @@ export default async function ImoveisPage({
     }),
     getCidades(),
     getTiposImovel(),
+    getOpcoesDeLocal(),
   ]);
 
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
@@ -48,6 +55,9 @@ export default async function ImoveisPage({
     if (params.operacao) p.set("operacao", params.operacao);
     if (params.tipoId) p.set("tipoId", params.tipoId);
     if (params.cidadeId) p.set("cidadeId", params.cidadeId);
+    if (params.bairroId) p.set("bairroId", params.bairroId);
+    if (params.condominioId) p.set("condominioId", params.condominioId);
+    if (params.ordem) p.set("ordem", params.ordem);
     if (params.precoMin) p.set("precoMin", params.precoMin);
     if (params.precoMax) p.set("precoMax", params.precoMax);
     if (params.quartos) p.set("quartos", params.quartos);
@@ -84,7 +94,7 @@ export default async function ImoveisPage({
                 type="text"
                 name="busca"
                 defaultValue={params.busca}
-                placeholder="Título ou código do imóvel"
+                placeholder="Cidade, bairro, condomínio ou código"
                 className="w-full rounded-sm border border-ink/15 py-2.5 pl-9 pr-3 text-sm text-ink outline-none focus:border-brass"
               />
             </div>
@@ -138,6 +148,57 @@ export default async function ImoveisPage({
                   {c.nome}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-ink/60">
+              Bairro
+            </label>
+            <select
+              name="bairroId"
+              defaultValue={params.bairroId ?? ""}
+              className="w-full rounded-sm border border-ink/15 px-3 py-2.5 text-sm text-ink outline-none focus:border-brass"
+            >
+              <option value="">Todos</option>
+              {locais.bairros.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-ink/60">
+              Condomínio
+            </label>
+            <select
+              name="condominioId"
+              defaultValue={params.condominioId ?? ""}
+              className="w-full rounded-sm border border-ink/15 px-3 py-2.5 text-sm text-ink outline-none focus:border-brass"
+            >
+              <option value="">Todos</option>
+              {locais.condominios.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-ink/60">
+              Ordenar por
+            </label>
+            <select
+              name="ordem"
+              defaultValue={params.ordem ?? ""}
+              className="w-full rounded-sm border border-ink/15 px-3 py-2.5 text-sm text-ink outline-none focus:border-brass"
+            >
+              <option value="">Mais recentes</option>
+              <option value="menor-preco">Menor preço</option>
+              <option value="maior-preco">Maior preço</option>
             </select>
           </div>
 

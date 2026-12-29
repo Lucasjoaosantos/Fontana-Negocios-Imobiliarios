@@ -1,5 +1,6 @@
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
+import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { FloatingWhatsapp } from "@/components/layout/FloatingWhatsapp";
 
 export default function SiteLayout({
@@ -13,6 +14,7 @@ export default function SiteLayout({
       <main className="flex-1">{children}</main>
       <Footer />
       <FloatingWhatsapp />
+      <GoogleAnalytics />
     </div>
   );
 }

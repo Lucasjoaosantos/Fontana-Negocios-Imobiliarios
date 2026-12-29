@@ -59,7 +59,7 @@ export default async function EditarImovelPage({
             banheiros: imovel.banheiros?.toString() ?? "0",
             vagas: imovel.vagas?.toString() ?? "0",
             cidade: imovel.cidade?.nome ?? "",
-            uf: imovel.cidade?.uf ?? "SC",
+            uf: imovel.cidade?.uf ?? "SP",
             bairro: imovel.bairro?.nome ?? "",
             condominio: imovel.condominio?.nome ?? "",
             endereco: imovel.endereco ?? "",
