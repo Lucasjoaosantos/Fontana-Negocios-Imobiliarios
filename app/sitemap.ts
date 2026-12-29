@@ -1,18 +1,28 @@
 import { MetadataRoute } from 'next'
+import { SITE_URL } from '@/lib/site'
+import { getImoveisParaSitemap } from '@/services/imoveis'
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const imoveis = await getImoveisParaSitemap()
+
   return [
     {
-      url: 'https://fontana-negocios-imobiliarios.vercel.app',
+      url: SITE_URL,
       lastModified: new Date(),
       changeFrequency: 'weekly',
       priority: 1,
     },
     {
-      url: 'https://fontana-negocios-imobiliarios.vercel.app/imoveis',
+      url: `${SITE_URL}/imoveis`,
       lastModified: new Date(),
       changeFrequency: 'daily',
       priority: 0.8,
     },
+    ...imoveis.map((imovel) => ({
+      url: `${SITE_URL}/imoveis/${imovel.slug}`,
+      lastModified: new Date(imovel.updated_at),
+      changeFrequency: 'weekly' as const,
+      priority: 0.7,
+    })),
   ]
 }
