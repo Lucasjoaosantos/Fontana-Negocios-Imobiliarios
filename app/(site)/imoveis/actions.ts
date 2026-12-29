@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+import { avisarNovoInteressado } from "@/lib/avisoEmail";
 import { createClient } from "@/lib/supabase/server";
 
 export interface EstadoInteresse {
@@ -48,5 +50,19 @@ export async function enviarInteresse(
     console.error("Erro ao salvar interesse:", error.message);
     return { erro: "Não foi possível enviar. Tente pelo WhatsApp.", valores };
   }
+
+  const { data: imovel } = await supabase
+    .from("imoveis")
+    .select("codigo, titulo")
+    .eq("id", imovelId)
+    .maybeSingle();
+
+  // Envia depois de responder, para o cliente não ficar esperando.
+  after(() =>
+    avisarNovoInteressado({
+      ...valores,
+      imovel: imovel ? `${imovel.codigo} - ${imovel.titulo}` : "não identificado",
+    })
+  );
   return { ok: true };
 }
