@@ -30,7 +30,7 @@ export async function getImoveisDestaque(limite = 6): Promise<ImovelCompleto[]> 
     .from("imoveis")
     .select(SELECT_COMPLETO)
     .eq("destaque", true)
-    .neq("status", "inativo")
+    .in("status", ["disponivel", "reservado"])
     .order("created_at", { ascending: false })
     .limit(limite);
 
@@ -47,7 +47,7 @@ export async function getImoveisLancamentos(limite = 8): Promise<ImovelCompleto[
     .from("imoveis")
     .select(SELECT_COMPLETO)
     .eq("destaque", false)
-    .neq("status", "inativo")
+    .in("status", ["disponivel", "reservado"])
     .order("created_at", { ascending: false })
     .limit(limite);
 
@@ -258,6 +258,25 @@ export async function getOpcoesDeLocal() {
     bairros: unicos(linhas.map((l) => l.bairro)),
     condominios: unicos(linhas.map((l) => l.condominio)),
   };
+}
+
+// Imóveis que ficam em condomínio, com os vendidos por último.
+export async function getImoveisEmCondominio(): Promise<ImovelCompleto[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("imoveis")
+    .select(SELECT_COMPLETO)
+    .not("condominio_id", "is", null)
+    .neq("status", "inativo")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Erro ao buscar imóveis em condomínio:", error.message);
+    return [];
+  }
+  return (data ?? [])
+    .map(normalizar)
+    .sort((a, b) => Number(a.status === "vendido") - Number(b.status === "vendido"));
 }
 
 export async function getCidades() {

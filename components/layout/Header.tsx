@@ -11,6 +11,7 @@ import { linkWhatsapp, TELEFONE_EXIBICAO } from "@/lib/utils";
 const links = [
   { href: "/imoveis?operacao=venda", label: "Comprar" },
   { href: "/imoveis?operacao=lancamento", label: "Lançamentos (Na Planta)" },
+  { href: "/condominios", label: "Condomínios" },
 ];
 
 export function Header() {
@@ -64,7 +65,7 @@ export function Header() {
             href={linkWhatsapp()}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 text-sm text-white/85 underline decoration-brass-light/40 underline-offset-4 hover:text-brass-light"
+            className="hidden items-center gap-2 whitespace-nowrap text-sm text-white/85 underline xl:flex decoration-brass-light/40 underline-offset-4 hover:text-brass-light"
           >
             <Phone size={15} className="text-brass-light" />
             <WhatsappIcon size={15} className="text-brass-light" />

@@ -7,6 +7,7 @@ import type { ImovelCompleto } from "@/types/database";
 export function PropertyCard({ imovel }: { imovel: ImovelCompleto }) {
   const capa =
     imovel.imagens.find((img) => img.capa) ?? imovel.imagens[0] ?? null;
+  const vendido = imovel.status === "vendido";
   return (
     <Link
       href={`/imoveis/${imovel.slug}`}
@@ -18,7 +19,7 @@ export function PropertyCard({ imovel }: { imovel: ImovelCompleto }) {
             src={capa.url}
             alt={imovel.titulo}
             fill
-            className="object-cover transition-transform duration-300 group-hover:scale-105"
+            className={`object-cover transition-transform duration-300 group-hover:scale-105 ${vendido ? "grayscale" : ""}`}
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           />
         ) : (
@@ -27,8 +28,13 @@ export function PropertyCard({ imovel }: { imovel: ImovelCompleto }) {
           </div>
         )}
         <div className="absolute left-3 top-3 flex gap-2">
-          <Badge tone="navy">{rotuloOperacao(imovel.operacao)}</Badge>
-          {imovel.destaque && <Badge tone="brass">Destaque</Badge>}
+          {vendido ? (
+            <Badge tone="ink">Vendido</Badge>
+          ) : (
+            <Badge tone="navy">{rotuloOperacao(imovel.operacao)}</Badge>
+          )}
+          {imovel.status === "reservado" && <Badge tone="brass">Reservado</Badge>}
+          {imovel.status === "disponivel" && imovel.destaque && <Badge tone="brass">Destaque</Badge>}
         </div>
         <span className="absolute bottom-3 right-3 rounded-sm bg-ink/80 px-2 py-1 font-mono-data text-[11px] text-white">
           {imovel.codigo}
@@ -44,7 +50,7 @@ export function PropertyCard({ imovel }: { imovel: ImovelCompleto }) {
           {imovel.titulo}
         </h3>
         <p className="font-display mt-2 text-xl font-semibold text-navy">
-          {formatarPreco(imovel.preco)}
+          {vendido ? "Vendido" : formatarPreco(imovel.preco)}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-ink/10 pt-3 text-sm text-ink/70">
           {imovel.area_total ? (
@@ -63,6 +69,8 @@ export function PropertyCard({ imovel }: { imovel: ImovelCompleto }) {
             <span className="flex items-center gap-1.5">
               <BedDouble size={15} className="text-brass" />
               {imovel.quartos}
+              {imovel.suites > 0 &&
+                ` (${imovel.suites} ${imovel.suites === 1 ? "suíte" : "suítes"})`}
             </span>
           ) : null}
           {imovel.banheiros ? (

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, BedDouble, Bath, Car, Ruler, Home, MapPin } from "lucide-react";
+import { ChevronLeft, BedDouble, BedSingle, Bath, Car, Ruler, Home, MapPin } from "lucide-react";
 import { getImovelPorSlug, getImoveisParecidos } from "@/services/imoveis";
 import { metadataDoImovel } from "@/lib/seo";
+import { condominioDoImovel } from "@/lib/condominios";
 import { PropertyGallery } from "@/components/property/PropertyGallery";
 import { PropertyCard } from "@/components/property/PropertyCard";
 import { InteresseForm } from "@/components/property/InteresseForm";
@@ -33,12 +34,18 @@ export default async function ImovelDetalhePage({
 
   const parecidos = await getImoveisParecidos(imovel);
 
-  const mensagemWhatsapp = `Olá! Estou interessado no imóvel "${imovel.titulo}" (código ${imovel.codigo}) e gostaria de mais informações.`;
+  const vendido = imovel.status === "vendido";
+  const paginaCondominio = condominioDoImovel(imovel.condominio?.nome);
+
+  const mensagemWhatsapp = vendido
+    ? `Olá! Vi que o imóvel "${imovel.titulo}" (código ${imovel.codigo}) foi vendido. Procuro algo parecido.`
+    : `Olá! Estou interessado no imóvel "${imovel.titulo}" (código ${imovel.codigo}) e gostaria de mais informações.`;
 
   const specs = [
     imovel.area_total ? { icon: Ruler, valor: `${imovel.area_total}m²`, label: "Área Terreno" } : null,
     imovel.area_construida ? { icon: Home, valor: `${imovel.area_construida}m²`, label: "Área Construída" } : null,
     imovel.quartos ? { icon: BedDouble, valor: imovel.quartos, label: "Quartos" } : null,
+    imovel.suites ? { icon: BedSingle, valor: imovel.suites, label: "Suítes" } : null,
     imovel.banheiros ? { icon: Bath, valor: imovel.banheiros, label: "Banheiros" } : null,
     imovel.vagas ? { icon: Car, valor: imovel.vagas, label: "Vagas" } : null,
   ].filter(Boolean) as { icon: typeof Ruler; valor: string | number; label: string }[];
@@ -59,8 +66,13 @@ export default async function ImovelDetalhePage({
 
           <div className="mt-8">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="navy">{rotuloOperacao(imovel.operacao)}</Badge>
-              {imovel.destaque && <Badge tone="brass">Destaque</Badge>}
+              {vendido ? (
+                <Badge tone="ink">Vendido</Badge>
+              ) : (
+                <Badge tone="navy">{rotuloOperacao(imovel.operacao)}</Badge>
+              )}
+              {imovel.status === "reservado" && <Badge tone="brass">Reservado</Badge>}
+              {imovel.status === "disponivel" && imovel.destaque && <Badge tone="brass">Destaque</Badge>}
               <span className="font-mono-data text-xs text-ink/40">{imovel.codigo}</span>
             </div>
 
@@ -72,7 +84,17 @@ export default async function ImovelDetalhePage({
               <p className="mt-2 flex items-center gap-1.5 text-sm text-ink/60">
                 <MapPin size={15} className="text-brass" />
                 {[imovel.bairro?.nome, imovel.cidade?.nome].filter(Boolean).join(", ")}
-                {imovel.condominio ? ` — ${imovel.condominio.nome}` : ""}
+                {imovel.condominio && " — "}
+                {paginaCondominio ? (
+                  <Link
+                    href={`/condominios/${paginaCondominio.slug}`}
+                    className="underline underline-offset-2 hover:text-ink"
+                  >
+                    {imovel.condominio?.nome}
+                  </Link>
+                ) : (
+                  imovel.condominio?.nome
+                )}
               </p>
             )}
 
@@ -133,8 +155,18 @@ export default async function ImovelDetalhePage({
         <div>
           <div className="sticky top-24 rounded-sm border border-ink/10 bg-white p-6 shadow-sm">
             <p className="font-display text-2xl font-semibold text-navy">
-              {formatarPreco(imovel.preco)}
+              {vendido ? "Vendido" : formatarPreco(imovel.preco)}
             </p>
+            {imovel.status === "reservado" && (
+              <p className="mt-1 text-sm text-ink/60">
+                Reservado no momento. Fale com a gente para entrar na lista de espera.
+              </p>
+            )}
+            {vendido && (
+              <p className="mt-1 text-sm text-ink/60">
+                Este já foi. Podemos procurar um parecido para você.
+              </p>
+            )}
 
             {(imovel.valor_condominio || imovel.valor_iptu) && (
               <div className="mt-2 space-y-1 text-sm text-ink/60">
@@ -153,7 +185,7 @@ export default async function ImovelDetalhePage({
               rel="noopener noreferrer"
               className="mt-6 flex w-full items-center justify-center rounded-sm bg-[#25D366] px-6 py-3.5 font-display text-sm font-semibold text-white transition-colors hover:brightness-95"
             >
-              Falar no WhatsApp
+              {vendido ? "Quero um parecido" : "Falar no WhatsApp"}
             </a>
 
             <p className="mt-3 text-center text-xs text-ink/40">
@@ -185,6 +217,21 @@ export default async function ImovelDetalhePage({
           </div>
         </section>
       )}
+
+      {/* Celular: preço e WhatsApp sempre à mão, sem cobrir o rodapé */}
+      <div className="sticky bottom-0 z-30 -mx-4 mt-10 flex items-center justify-between gap-4 border-t border-ink/10 bg-white px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] sm:-mx-6 sm:px-6 lg:hidden">
+        <p className="font-display text-lg font-semibold text-navy">
+          {vendido ? "Vendido" : formatarPreco(imovel.preco)}
+        </p>
+        <a
+          href={linkWhatsapp(mensagemWhatsapp)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-sm bg-[#25D366] px-5 py-3 font-display text-sm font-semibold text-white"
+        >
+          {vendido ? "Quero um parecido" : "Falar no WhatsApp"}
+        </a>
+      </div>
     </div>
   );
 }

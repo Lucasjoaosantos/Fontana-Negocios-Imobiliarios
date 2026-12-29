@@ -1,10 +1,13 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { WhatsappIcon } from "@/components/ui/WhatsappIcon";
 import { linkWhatsapp } from "@/lib/utils";
 
 export function FloatingWhatsapp() {
+  // Na página do imóvel, o celular já tem a barra fixa com o WhatsApp.
+  const temBarraFixa = usePathname().startsWith("/imoveis/");
   const [visivel, setVisivel] = useState(false);
   const [balaoAberto, setBalaoAberto] = useState(false);
 
@@ -25,7 +28,7 @@ export function FloatingWhatsapp() {
 
   return (
     <div
-      className={`fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 transition-all duration-300 ${
+      className={`fixed bottom-6 right-6 z-50 ${temBarraFixa ? "hidden lg:flex" : "flex"} flex-col items-end gap-3 transition-all duration-300 ${
         visivel ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
       }`}
     >

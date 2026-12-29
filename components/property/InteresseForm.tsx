@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { enviarInteresse, type EstadoInteresse } from "@/app/(site)/imoveis/actions";
 
@@ -45,7 +46,10 @@ export function InteresseForm({ imovelId }: { imovelId: string }) {
         {enviando ? "Enviando..." : "Tenho interesse"}
       </button>
       <p className="text-center text-xs text-ink/40">
-        Usamos seus dados só para falar sobre imóveis.
+        Usamos seus dados só para falar sobre imóveis.{" "}
+        <Link href="/privacidade" className="underline">
+          Saiba mais
+        </Link>
       </p>
     </form>
   );
