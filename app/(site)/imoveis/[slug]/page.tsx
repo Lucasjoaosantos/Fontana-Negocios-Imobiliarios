@@ -1,11 +1,23 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, BedDouble, Bath, Car, Ruler, Home, MapPin } from "lucide-react";
 import { getImovelPorSlug } from "@/services/imoveis";
+import { metadataDoImovel } from "@/lib/seo";
 import { PropertyGallery } from "@/components/property/PropertyGallery";
 import { Badge } from "@/components/ui/Badge";
 import { formatarPreco, rotuloOperacao, linkWhatsapp } from "@/lib/utils";
 import ShareImovelButton from "@/components/ShareImovelButton";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const imovel = await getImovelPorSlug(slug);
+  return imovel ? metadataDoImovel(imovel) : {};
+}
 
 export default async function ImovelDetalhePage({
   params,
