@@ -2,13 +2,13 @@
 
 import sharp from "sharp";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { SITE_URL } from "@/lib/site";
 import { revalidatePath } from "next/cache";
 
 const BUCKET = "imoveis";
 const LARGURA_RELATIVA = 0.45;
 const OPACIDADE = 0.32;
-const LOGO_URL =
-  "https://fontana-negocios-imobiliarios.vercel.app/brand/logo-fontana-transparent.png";
+const LOGO_URL = `${SITE_URL}/brand/logo-fontana-transparent.png`;
 
 async function criarLogoBranca(larguraAlvo: number) {
   const resp = await fetch(LOGO_URL);
