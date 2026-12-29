@@ -2,6 +2,11 @@
 
 const CAMINHO_LOGO = "/brand/logo-fontana-transparente.png";
 
+// Fotos de celular/câmera chegam enormes. 1920 px no lado maior enche a tela
+// de um computador e deixa o arquivo muito mais leve no Supabase.
+const LADO_MAXIMO = 1920;
+const QUALIDADE = 0.85;
+
 function carregarImagem(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new window.Image();
@@ -21,12 +26,22 @@ export async function aplicarMarcaDagua(file: File): Promise<Blob> {
   URL.revokeObjectURL(fotoUrl);
 
   const canvas = document.createElement("canvas");
-  canvas.width = foto.naturalWidth;
-  canvas.height = foto.naturalHeight;
+  const escala = Math.min(
+    1,
+    LADO_MAXIMO / Math.max(foto.naturalWidth, foto.naturalHeight)
+  );
+  canvas.width = Math.round(foto.naturalWidth * escala);
+  canvas.height = Math.round(foto.naturalHeight * escala);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Não foi possível processar a imagem.");
 
-  // Desenha a foto original
+  // Fundo branco: a foto sempre sai em JPEG, que não tem transparência
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Desenha a foto já no tamanho reduzido
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(foto, 0, 0, canvas.width, canvas.height);
 
   // Marca d'água ocupa 45% da largura da foto, centralizada, proporção mantida
@@ -48,8 +63,8 @@ export async function aplicarMarcaDagua(file: File): Promise<Blob> {
         blob
           ? resolve(blob)
           : reject(new Error("Falha ao gerar imagem com marca d'água.")),
-      file.type === "image/png" ? "image/png" : "image/jpeg",
-      0.9
+      "image/jpeg",
+      QUALIDADE
     );
   });
 }

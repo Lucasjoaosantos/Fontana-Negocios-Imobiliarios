@@ -202,8 +202,7 @@ export function PhotoManager({
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const ext = file.name.split(".").pop();
-        const path = `${imovelId}/${Date.now()}-${i}.${ext}`;
+        const path = `${imovelId}/${Date.now()}-${i}.jpg`; // sempre sai em JPEG
 
         const arquivoComMarca = await aplicarMarcaDagua(file);
 
